@@ -28,6 +28,9 @@ export default function DeliveryCheckout({ cart, total, onComplete, onBusy, onPr
         expectedTotal: total,
         delivery,
       });
+      if (typeof data?._id !== 'string' || typeof data.totalPrice !== 'number') {
+        throw new Error('Invalid order confirmation');
+      }
       onComplete(data);
     } catch (requestError) {
       const updatedItems = requestError.response?.data?.items;
@@ -49,11 +52,15 @@ export default function DeliveryCheckout({ cart, total, onComplete, onBusy, onPr
         <legend>Delivery details</legend>
         <label>Full name<input name="fullName" autoComplete="shipping name" required minLength={2} maxLength={100} /></label>
         <label>Phone number<input name="phone" type="tel" autoComplete="shipping tel" placeholder="03XX XXXXXXX" required maxLength={24} /></label>
+        <label>Email (optional)<input name="email" type="email" autoComplete="shipping email" maxLength={254} /></label>
         <label>Postal code<input name="postalCode" autoComplete="shipping postal-code" inputMode="numeric" pattern="[0-9]{5}" maxLength={5} required /></label>
         <label>Full address<textarea name="address" autoComplete="shipping street-address" placeholder="House, street, area and city" rows={3} minLength={10} maxLength={500} required /></label>
         <div className="delivery-payment"><strong>Cash on delivery</strong><span>Pay when your order arrives.</span></div>
         <div className="subtotal-row"><span>Total</span><strong>Rs. {total.toFixed(2)}</strong></div>
-        {error && <p role="alert">{error.message} {error.auth && <Link to="/login">Log in</Link>}</p>}
+        {error && <p role="alert">{error.auth
+          ? <>Please <Link to="/login?returnTo=checkout">sign in</Link> to submit your order. Your cart is saved.</>
+          : error.message}</p>}
+        <p className="order-return-notice">Delivery charges apply when you return an order.</p>
         <button className="btn btn-dark checkout-btn" type="submit">{busy ? 'Placing order…' : 'Place order'}</button>
       </fieldset>
     </form>

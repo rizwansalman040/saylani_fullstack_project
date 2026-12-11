@@ -2,12 +2,17 @@ const Order = require('../models/Order');
 const Product = require('../models/Product');
 const mongoose = require('mongoose');
 
+const cancellationWindowMs = 2 * 60 * 60 * 1000;
+
 const placeOrder = async (req, res) => {
     try {
         const { orderItems, paymentMethod, delivery, checkoutId, expectedTotal } = req.body;
         if (paymentMethod !== 'cash_on_delivery' || !delivery ||
             !['fullName', 'phone', 'postalCode', 'address'].every(field => typeof delivery[field] === 'string')) {
             return res.status(400).json({ message: 'Enter the delivery details and select cash on delivery.' });
+        }
+        if (delivery.email !== undefined && typeof delivery.email !== 'string') {
+            return res.status(400).json({ message: 'Enter a valid email address.' });
         }
         if (!mongoose.isObjectIdOrHexString(checkoutId) || !Array.isArray(orderItems) ||
             !orderItems.length || orderItems.length > 100 ||
@@ -38,7 +43,7 @@ const placeOrder = async (req, res) => {
             orderItems: items,
             totalPrice,
             paymentMethod,
-            delivery: { ...delivery, phone: delivery.phone.replace(/[\s()-]/g, '') }
+            delivery: { ...delivery, phone: delivery.phone.replace(/[\s()-]/g, ''), email: delivery.email?.trim() || undefined }
         });
 
         try {
@@ -51,6 +56,7 @@ const placeOrder = async (req, res) => {
         }
     } catch (error) {
         if (error.name === 'ValidationError') {
+            if (error.errors['delivery.email']) return res.status(400).json({ message: 'Enter a valid email address.' });
             return res.status(400).json({ message: 'Enter a full name, Pakistani phone number, five-digit postal code and full address.' });
         }
         res.status(500).json({ message: 'Failed to place order' });
@@ -60,9 +66,40 @@ const placeOrder = async (req, res) => {
 const getMyOrders = async (req, res) => {
     try {
         const orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1 }).lean();
-        res.status(200).json(orders);
+        const now = Date.now();
+        res.set('Cache-Control', 'private, no-store').json(orders.map(order => {
+            const placedAt = order.createdAt?.getTime();
+            const deadline = placedAt + cancellationWindowMs;
+            return {
+                ...order,
+                cancellableUntil: order.status === 'Pending' && placedAt <= now && deadline > now ? new Date(deadline) : null
+            };
+        }));
     } catch (error) {
         res.status(500).json({ message: 'Failed to fetch orders', error: error.message });
+    }
+};
+
+const cancelMyOrder = async (req, res, next) => {
+    const { id } = req.params;
+    if (!mongoose.isObjectIdOrHexString(id)) return res.status(400).json({ message: 'Invalid order ID' });
+
+    try {
+        const now = new Date();
+        const ownedOrder = { _id: id, user: req.user._id };
+        const order = await Order.findOneAndUpdate({
+            ...ownedOrder,
+            status: 'Pending',
+            createdAt: { $gt: new Date(now.getTime() - cancellationWindowMs), $lte: now }
+        }, { $set: { status: 'Cancelled', cancelledByCustomerAt: now } }, { new: true }).lean();
+
+        if (order) return res.json({ ...order, cancellableUntil: null });
+        const existing = await Order.findOne(ownedOrder).lean();
+        if (!existing) return res.status(404).json({ message: 'Order not found' });
+        if (existing.cancelledByCustomerAt) return res.json({ ...existing, cancellableUntil: null });
+        return res.status(409).json({ message: 'Only pending orders can be cancelled within two hours of submission.' });
+    } catch (error) {
+        next(error);
     }
 };
 
@@ -94,21 +131,24 @@ const updateOrderStatus = async (req, res) => {
             return res.status(400).json({ message: 'Invalid Order ID format' });
         }
 
-        // Recommendation: Status Enum Validation
-        const allowedStatuses = ['Pending', 'On the way', 'Delivered', 'Cancelled'];
-        if (!allowedStatuses.includes(status)) {
+        if (!Order.orderStatuses.includes(status)) {
             return res.status(400).json({ message: 'Invalid status value provided' });
         }
 
-        const order = await Order.findById(id);
-        if (!order) return res.status(404).json({ message: 'Order not found' });
-
-        order.status = status;
-        const updatedOrder = await order.save();
+        const updatedOrder = await Order.findOneAndUpdate({
+            _id: id,
+            cancelledByCustomerAt: { $exists: false }
+        }, { $set: { status } }, { new: true });
+        if (!updatedOrder) {
+            if (await Order.exists({ _id: id })) {
+                return res.status(409).json({ message: 'The customer has already cancelled this order.' });
+            }
+            return res.status(404).json({ message: 'Order not found' });
+        }
         res.status(200).json(updatedOrder);
     } catch (error) {
         res.status(500).json({ message: 'Failed to update order status', error: error.message });
     }
 };
 
-module.exports = { placeOrder, getMyOrders, getAllOrders, updateOrderStatus };
+module.exports = { placeOrder, getMyOrders, cancelMyOrder, getAllOrders, updateOrderStatus };

@@ -49,7 +49,7 @@ const loginAdmin = async (req, res) => {
 };
 
 const verifyAdmin = (req, res) => {
-    res.status(200).json({ message: 'Authenticated' });
+    res.status(200).json({ message: 'Authenticated', authenticated: true });
 };
 
 const logoutAdmin = (req, res) => {

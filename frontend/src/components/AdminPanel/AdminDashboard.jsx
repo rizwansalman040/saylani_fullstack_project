@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { API_URL } from '../../config';
 import AdminRecords from './AdminRecords';
+import { getCatalogCategories } from '../UserPanel/catalogCategories';
 
 const AdminDashboard = ({ onLogout }) => {
   const [activeTab, setActiveTab] = useState('orders');
@@ -14,11 +15,24 @@ const AdminDashboard = ({ onLogout }) => {
   const [categories, setCategories] = useState([]);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [categoryImage, setCategoryImage] = useState(null);
+  const [categorySaving, setCategorySaving] = useState(false);
+  const [feedback, setFeedback] = useState(null);
   const fileInputRef = useRef(null);
+  const productCategories = getCatalogCategories(categories, products);
+
+  function showSaveError(error, fallback) {
+    const expired = error.response?.status === 401;
+    setFeedback({
+      expired,
+      error: true,
+      message: expired ? 'Your admin session ended. Sign in again to continue.' : error.response?.data?.message || fallback,
+    });
+  }
 
   const fetchProducts = async () => {
     try {
       const response = await axios.get(`${API_URL}/api/products`);
+      if (!Array.isArray(response.data)) throw new Error('Invalid product response');
       setProducts(response.data);
     } catch (error) { console.error('Error fetching products:', error); }
   };
@@ -26,6 +40,7 @@ const AdminDashboard = ({ onLogout }) => {
   const fetchCategories = async () => {
     try {
       const response = await axios.get(`${API_URL}/api/categories`);
+      if (!Array.isArray(response.data)) throw new Error('Invalid category response');
       setCategories(response.data);
     } catch (error) { console.error('Error fetching categories:', error); }
   };
@@ -39,17 +54,17 @@ const AdminDashboard = ({ onLogout }) => {
   const handleCategorySubmit = async (e) => {
     e.preventDefault();
     if (!categoryImage) return alert('Please select an image for the category');
+    setCategorySaving(true);
+    setFeedback(null);
 
     const formData = new FormData();
     formData.append('name', newCategoryName);
     formData.append('image', categoryImage);
 
     try {
-      await axios.post(`${API_URL}/api/categories`, formData, {
-        withCredentials: true,
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
-      fetchCategories();
+      const { data } = await axios.post(`${API_URL}/api/categories`, formData, { withCredentials: true });
+      if (!data?._id || !data.name) throw new Error('Invalid category response');
+      setCategories(current => [data, ...current.filter(category => category._id !== data._id)]);
       setNewCategoryName('');
       setCategoryImage(null);
 
@@ -57,10 +72,12 @@ const AdminDashboard = ({ onLogout }) => {
         fileInputRef.current.value = '';
       }
 
-      alert('Category added successfully!');
+      setFeedback({ message: 'Category saved and available in Inventory.' });
     } catch (error) {
       console.error('Error adding category:', error);
-      alert(error.response?.data?.message || 'Failed to add category.');
+      showSaveError(error, 'Could not save the category. Please try again.');
+    } finally {
+      setCategorySaving(false);
     }
   };
 
@@ -77,15 +94,17 @@ const AdminDashboard = ({ onLogout }) => {
   const handleProductSubmit = async (e) => {
     e.preventDefault();
     if (!newProduct.category) return alert('Please select a category from the dropdown.');
+    setFeedback(null);
 
     try {
-      await axios.post(`${API_URL}/api/products`, newProduct, { withCredentials: true });
+      const { data } = await axios.post(`${API_URL}/api/products`, newProduct, { withCredentials: true });
+      if (!data?._id) throw new Error('Invalid product response');
       fetchProducts();
       setNewProduct({ name: '', price: '', category: '', imageUrl: '', description: '' });
-      alert('Product added successfully!');
+      setFeedback({ message: 'Product published.' });
     } catch (error) {
       console.error('Error adding product:', error);
-      alert('Failed to add product.');
+      showSaveError(error, 'Could not publish the product. Please try again.');
     }
   };
 
@@ -124,6 +143,10 @@ const AdminDashboard = ({ onLogout }) => {
         )}
       </nav>
 
+      {feedback && <p role={feedback.error ? 'alert' : 'status'}>
+        {feedback.message}{feedback.expired && <> <button className="btn btn-outline" type="button" onClick={onLogout}>Sign in again</button></>}
+      </p>}
+
       {activeTab === 'inventory' && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '40px', alignItems: 'start' }}>
           <div style={{ background: '#fff', padding: '30px', borderRadius: '14px', boxShadow: '0 5px 20px #00000008', border: '1px solid var(--line)' }}>
@@ -139,8 +162,8 @@ const AdminDashboard = ({ onLogout }) => {
                 style={{ padding: '12px', border: '1px solid var(--line)', borderRadius: '8px', background: 'white' }}
               >
                 <option value="">Select a Category</option>
-                {categories.map((cat) => (
-                  <option key={cat._id} value={cat.name}>{cat.name}</option>
+                {productCategories.map((cat) => (
+                  <option key={cat.key} value={cat.name}>{cat.name}</option>
                 ))}
               </select>
 
@@ -192,7 +215,9 @@ const AdminDashboard = ({ onLogout }) => {
                 />
               </div>
 
-              <button type="submit" className="btn btn-dark" style={{ width: '100%', marginTop: '10px' }}>Save Category</button>
+              <button type="submit" disabled={categorySaving} className="btn btn-dark" style={{ width: '100%', marginTop: '10px' }}>
+                {categorySaving ? 'Saving category…' : 'Save Category'}
+              </button>
             </form>
           </div>
 

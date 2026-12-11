@@ -16,8 +16,9 @@ const AdminLogin = ({ onLoginSuccess }) => {
     setError('');
     setIsSubmitting(true);
     try {
-      // THE FIX: Added { withCredentials: true } to accept the cross-site cookie
       await axios.post(`${API_URL}/api/auth/login`, credentials, { withCredentials: true });
+      const { data } = await axios.get(`${API_URL}/api/auth/verify`, { withCredentials: true });
+      if (data?.authenticated !== true) throw new Error('Admin session could not be verified.');
       onLoginSuccess();
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed. Please try again.');

@@ -15,6 +15,12 @@ const userSchema = new mongoose.Schema({
         enum: ['customer', 'admin'],
         default: 'customer'
     },
+    accountStatus: {
+        type: String,
+        enum: ['pending', 'approved', 'blocked'],
+        default: 'approved'
+    },
+    sessionVersion: { type: Number, default: 0 },
     // New fields for Profile Management
     profileImage: {
         type: String,

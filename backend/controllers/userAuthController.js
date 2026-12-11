@@ -2,6 +2,7 @@ const User = require('../models/User');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
+const { customerAccessError } = require('../middleware/authMiddleware');
 
 const registerUser = async (req, res) => {
     const { username, password } = req.body;
@@ -11,9 +12,9 @@ const registerUser = async (req, res) => {
 
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(password, salt);
-        const newUser = await User.create({ username, password: hashedPassword });
+        const newUser = await User.create({ username, password: hashedPassword, accountStatus: 'pending' });
 
-        res.status(201).json({ message: 'Account created successfully', userId: newUser._id });
+        res.status(201).json({ message: 'Account created. You can sign in after an administrator approves it.', userId: newUser._id });
     } catch (error) {
         res.status(500).json({ message: 'Server error', error: error.message });
     }
@@ -28,7 +29,9 @@ const loginUser = async (req, res) => {
         const isMatch = await bcrypt.compare(password, user.password);
         if (!isMatch) return res.status(401).json({ message: 'Invalid credentials' });
 
-        const token = jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '24h' });
+        const accessError = customerAccessError(user.accountStatus);
+        if (accessError) return res.status(403).json({ message: accessError });
+        const token = jwt.sign({ id: user._id, role: user.role, version: user.sessionVersion ?? 0 }, process.env.JWT_SECRET, { expiresIn: '24h' });
 
         res.cookie('userToken', token, {
             httpOnly: true,
@@ -53,7 +56,7 @@ const logoutUser = (req, res) => {
 };
 
 const verifyUser = (req, res) => {
-    res.status(200).json({ message: 'Authenticated' });
+    res.set('Cache-Control', 'private, no-store').status(200).json({ username: req.user.username });
 };
 
 const getProfile = async (req, res) => {
@@ -96,8 +99,30 @@ const listCustomers = async (req, res, next) => {
     try {
         const page = Math.max(1, Math.min(100000, parseInt(req.query.page, 10) || 1));
         const customers = await User.find({ role: { $ne: 'admin' } })
-            .select('username createdAt').sort({ _id: -1 }).skip((page - 1) * 25).limit(26).lean();
+            .select('username createdAt accountStatus').sort({ _id: -1 }).skip((page - 1) * 25).limit(26).lean();
         res.set('X-Has-More', String(customers.length > 25)).json(customers.slice(0, 25));
+    } catch (error) {
+        next(error);
+    }
+};
+
+const updateCustomerStatus = async (req, res, next) => {
+    const { id } = req.params;
+    const { accountStatus } = req.body;
+    if (!mongoose.isObjectIdOrHexString(id)) return res.status(400).json({ message: 'Invalid customer ID' });
+    if (!['approved', 'blocked'].includes(accountStatus)) {
+        return res.status(400).json({ message: 'Choose Approved or Blocked.' });
+    }
+    try {
+        const customerFilter = { _id: id, role: { $ne: 'admin' } };
+        const update = { $set: { accountStatus } };
+        if (accountStatus === 'blocked') update.$inc = { sessionVersion: 1 };
+
+        const customer = await User.findOneAndUpdate({ ...customerFilter, accountStatus: { $ne: accountStatus } },
+            update, { new: true, runValidators: true }).select('username createdAt accountStatus').lean()
+            ?? await User.findOne(customerFilter).select('username createdAt accountStatus').lean();
+        if (!customer) return res.status(404).json({ message: 'Customer not found' });
+        res.json(customer);
     } catch (error) {
         next(error);
     }
@@ -116,4 +141,4 @@ const deleteCustomer = async (req, res, next) => {
     }
 };
 
-module.exports = { registerUser, loginUser, logoutUser, verifyUser, getProfile, updateProfile, listCustomers, deleteCustomer };
+module.exports = { registerUser, loginUser, logoutUser, verifyUser, getProfile, updateProfile, listCustomers, updateCustomerStatus, deleteCustomer };

@@ -9,7 +9,13 @@ router.get('/', getCategories);
 
 // Admin-only routes: Must be logged in AND have 'admin' role
 // We use upload.single('image') so Cloudinary can intercept the photo upload
-router.post('/', protectAdmin, upload.single('image'), createCategory);
+const uploadCategoryImage = upload.single('image');
+router.post('/', protectAdmin, (req, res, next) => {
+    uploadCategoryImage(req, res, error => {
+        if (error) return res.status(422).json({ message: 'Could not upload the category image. Choose a JPG, PNG, or WebP image and try again.' });
+        next();
+    });
+}, createCategory);
 router.delete('/:id', protectAdmin, deleteCategory);
 
 module.exports = router;

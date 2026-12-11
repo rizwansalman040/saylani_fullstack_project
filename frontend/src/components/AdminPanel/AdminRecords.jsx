@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { API_URL } from '../../config';
 
-const statuses = ['Pending', 'On the way', 'Delivered', 'Cancelled'];
+const statuses = ['Pending', 'Under review', 'On the way', 'Delivered', 'Cancelled'];
 const currency = new Intl.NumberFormat('en-PK', { style: 'currency', currency: 'PKR' });
 const date = new Intl.DateTimeFormat('en-PK', { dateStyle: 'medium' });
 
@@ -63,16 +63,32 @@ export default function AdminRecords({ type }) {
   }
 
   async function removeCustomer(customer) {
-    if (!window.confirm(`Remove ${customer.username}'s account? Their orders will be kept.`)) return;
+    if (!window.confirm(`Delete ${customer.username}'s account? Their orders will be kept.`)) return;
     setBusy(true);
     setActionError('');
     setNotice('');
     try {
       await axios.delete(`${API_URL}/api/users/${customer._id}`);
-      setNotice(`${customer.username} was removed.`);
+      setNotice(`${customer.username} was deleted.`);
       loadPage(records.length === 1 ? Math.max(1, page - 1) : page);
     } catch (error) {
       setActionError(error.response?.data?.message || 'Could not remove the customer.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeCustomerStatus(customer, accountStatus) {
+    setBusy(true);
+    setActionError('');
+    setNotice('');
+    try {
+      const { data } = await axios.patch(`${API_URL}/api/users/${customer._id}/status`, { accountStatus });
+      if (data?._id !== customer._id || !data.accountStatus) throw new Error('Invalid customer response');
+      setRecords(current => current.map(user => user._id === data._id ? data : user));
+      setNotice(`${customer.username} is now ${data.accountStatus}.`);
+    } catch (error) {
+      setActionError(error.response?.data?.message || 'Could not update the customer account.');
     } finally {
       setBusy(false);
     }
@@ -91,7 +107,7 @@ export default function AdminRecords({ type }) {
             <table>
               <thead>
                 {isOrders ? <tr><th>Order</th><th>Customer</th><th>Status</th><th>Total</th><th>Date</th></tr>
-                  : <tr><th>Customer</th><th>Joined</th><th>Action</th></tr>}
+                  : <tr><th>Customer</th><th>Joined</th><th>Status</th><th>Actions</th></tr>}
               </thead>
               <tbody>
                 {records.map(record => (
@@ -108,7 +124,20 @@ export default function AdminRecords({ type }) {
                     </> : <>
                       <td>{record.username}</td>
                       <td>{date.format(new Date(record.createdAt))}</td>
-                      <td><button type="button" className="admin-remove" disabled={busy} onClick={() => removeCustomer(record)}>Remove</button></td>
+                      <td><span className="admin-status customer-status" data-status={record.accountStatus ?? 'approved'}>{record.accountStatus ?? 'approved'}</span></td>
+                      <td>
+                        <div className="admin-order-actions">
+                          {(record.accountStatus === 'pending' || record.accountStatus === 'blocked') && (
+                            <button type="button" disabled={busy} onClick={() => changeCustomerStatus(record, 'approved')}>
+                              {record.accountStatus === 'blocked' ? 'Unblock' : 'Approve'}
+                            </button>
+                          )}
+                          {record.accountStatus !== 'blocked' && (
+                            <button type="button" disabled={busy} onClick={() => changeCustomerStatus(record, 'blocked')}>Block</button>
+                          )}
+                          <button type="button" className="admin-remove" disabled={busy} onClick={() => removeCustomer(record)}>Delete</button>
+                        </div>
+                      </td>
                     </>}
                   </tr>
                 ))}
@@ -129,15 +158,23 @@ export default function AdminRecords({ type }) {
             <button type="button" disabled={busy} onClick={() => setSelectedId(null)}>Close</button>
           </div>
           <label>Order status
-            <select value={selected.status} disabled={busy} onChange={event => changeStatus(event.target.value)}>
+            <select value={selected.status} disabled={busy || Boolean(selected.cancelledByCustomerAt)} onChange={event => changeStatus(event.target.value)}>
               {statuses.map(status => <option key={status}>{status}</option>)}
             </select>
           </label>
+          {(selected.status === 'Pending' || selected.status === 'Under review') && (
+            <div className="admin-order-actions">
+              {selected.status === 'Pending' && <button disabled={busy} type="button" onClick={() => changeStatus('Under review')}>Under review</button>}
+              <button disabled={busy} type="button" onClick={() => changeStatus('On the way')}>On the way</button>
+            </div>
+          )}
+          {selected.cancelledByCustomerAt && <p>Cancelled by the customer.</p>}
           <div>
             <h4>Delivery details</h4>
             {selected.delivery ? <address>
               <strong>{selected.delivery.fullName}</strong><br />
               <a href={`tel:${selected.delivery.phone}`}>{selected.delivery.phone}</a><br />
+              {selected.delivery.email && <><a href={`mailto:${selected.delivery.email}`}>{selected.delivery.email}</a><br /></>}
               <span className="admin-address">{selected.delivery.address}</span><br />
               {selected.delivery.postalCode}
             </address> : <p>Delivery details unavailable.</p>}

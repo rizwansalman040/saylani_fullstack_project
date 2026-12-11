@@ -1,14 +1,18 @@
 const mongoose = require('mongoose');
 
+const orderStatuses = ['Pending', 'Under review', 'On the way', 'Delivered', 'Cancelled'];
+
 const deliverySchema = new mongoose.Schema({
     fullName: { type: String, required: true, trim: true, minlength: 2, maxlength: 100 },
     phone: { type: String, required: true, trim: true, match: /^(?:\+92|0)\d{10}$/ },
+    email: { type: String, trim: true, maxlength: 254, match: /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/ },
     postalCode: { type: String, required: true, trim: true, match: /^\d{5}$/ },
     address: { type: String, required: true, trim: true, minlength: 10, maxlength: 500 }
 }, { _id: false });
 
 const orderSchema = new mongoose.Schema({
     customerName: String,
+    cancelledByCustomerAt: Date,
     paymentMethod: { type: String, enum: ['cash_on_delivery'] },
     delivery: deliverySchema,
     user: {
@@ -35,7 +39,7 @@ const orderSchema = new mongoose.Schema({
     status: {
         type: String,
         required: true,
-        enum: ['Pending', 'On the way', 'Delivered', 'Cancelled'],
+        enum: orderStatuses,
         default: 'Pending'
     }
 }, {
@@ -46,3 +50,4 @@ orderSchema.index({ createdAt: -1, _id: -1 });
 orderSchema.index({ user: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Order', orderSchema);
+module.exports.orderStatuses = orderStatuses;

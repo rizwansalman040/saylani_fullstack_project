@@ -24,8 +24,8 @@ const ProtectedAdminRoute = () => {
   useEffect(() => {
     const verifyAuth = async () => {
       try {
-        await axios.get(`${API_URL}/api/auth/verify`);
-        setIsAuthenticated(true);
+        const { data } = await axios.get(`${API_URL}/api/auth/verify`);
+        setIsAuthenticated(data?.authenticated === true);
       } catch {
         setIsAuthenticated(false);
       } finally {
@@ -51,7 +51,7 @@ function App() {
     <Router>
       <Navbar />
 
-      <div style={{ padding: '20px', minHeight: '80vh' }}>
+      <main className="app-content">
         <Routes>
           <Route path="/" element={<ProductCatalog />} />
           <Route path="/admin" element={<ProtectedAdminRoute />} />
@@ -59,7 +59,7 @@ function App() {
           <Route path="/register" element={<UserRegister />} />
           <Route path="/orders" element={<MyOrders />} /> {/* ADDED: Orders route */}
         </Routes>
-      </div>
+      </main>
 
       <Footer />
     </Router>
