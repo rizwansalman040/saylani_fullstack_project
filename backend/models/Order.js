@@ -1,6 +1,16 @@
 const mongoose = require('mongoose');
 
+const deliverySchema = new mongoose.Schema({
+    fullName: { type: String, required: true, trim: true, minlength: 2, maxlength: 100 },
+    phone: { type: String, required: true, trim: true, match: /^(?:\+92|0)\d{10}$/ },
+    postalCode: { type: String, required: true, trim: true, match: /^\d{5}$/ },
+    address: { type: String, required: true, trim: true, minlength: 10, maxlength: 500 }
+}, { _id: false });
+
 const orderSchema = new mongoose.Schema({
+    customerName: String,
+    paymentMethod: { type: String, enum: ['cash_on_delivery'] },
+    delivery: deliverySchema,
     user: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
@@ -31,5 +41,8 @@ const orderSchema = new mongoose.Schema({
 }, {
     timestamps: true
 });
+
+orderSchema.index({ createdAt: -1, _id: -1 });
+orderSchema.index({ user: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Order', orderSchema);

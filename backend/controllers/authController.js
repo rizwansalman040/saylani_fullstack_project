@@ -4,8 +4,8 @@ const jwt = require('jsonwebtoken');
 
 const seedAdmin = async () => {
     try {
-        const username = process.env.ADMIN_USERNAME || 'admin';
-        const password = process.env.ADMIN_PASSWORD || 'admin@123';
+        const { ADMIN_USERNAME: username, ADMIN_PASSWORD: password } = process.env;
+        if (!username || !password) return;
 
         const adminExists = await Admin.findOne({ username });
         if (!adminExists) {
@@ -30,7 +30,10 @@ const loginAdmin = async (req, res) => {
         const isMatch = await bcrypt.compare(password, admin.password);
         if (!isMatch) return res.status(401).json({ message: 'Invalid credentials' });
 
-        const token = jwt.sign({ id: admin._id }, process.env.JWT_SECRET, { expiresIn: '1h' });
+        const token = jwt.sign({ id: admin._id, role: 'admin' }, process.env.JWT_SECRET, {
+            audience: 'store-admin',
+            expiresIn: '1h'
+        });
 
         res.cookie('token', token, {
             httpOnly: true,
@@ -46,18 +49,7 @@ const loginAdmin = async (req, res) => {
 };
 
 const verifyAdmin = (req, res) => {
-    const token = req.cookies?.token;
-    
-    if (!token) {
-        return res.status(401).json({ message: 'Not authenticated' });
-    }
-    
-    try {
-        jwt.verify(token, process.env.JWT_SECRET);
-        res.status(200).json({ message: 'Authenticated' });
-    } catch (error) {
-        res.status(401).json({ message: 'Invalid token' });
-    }
+    res.status(200).json({ message: 'Authenticated' });
 };
 
 const logoutAdmin = (req, res) => {

@@ -13,7 +13,12 @@ const createProduct = async (req, res) => {
 // READ: Get all products (User & Admin)
 const getProducts = async (req, res) => {
     try {
-        const products = await Product.find();
+        if (req.query.view === 'catalog') {
+            const products = await Product.find().select('name price category imageUrl').lean();
+            res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+            return res.json(products);
+        }
+        const products = await Product.find().lean();
         res.status(200).json(products);
     } catch (error) {
         res.status(500).json({ message: error.message });

@@ -1,8 +1,8 @@
 const User = require('../models/User');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 
-// --- EXISTING AUTH LOGIC ---
 const registerUser = async (req, res) => {
     const { username, password } = req.body;
     try {
@@ -53,37 +53,11 @@ const logoutUser = (req, res) => {
 };
 
 const verifyUser = (req, res) => {
-    const token = req.cookies?.userToken;
-    if (!token) return res.status(401).json({ message: 'Not authenticated' });
-    
-    try {
-        jwt.verify(token, process.env.JWT_SECRET);
-        res.status(200).json({ message: 'Authenticated' });
-    } catch (error) {
-        res.status(401).json({ message: 'Invalid token' });
-    }
+    res.status(200).json({ message: 'Authenticated' });
 };
 
-// --- NEW PROFILE LOGIC ---
-
-// Middleware to verify token and attach user ID to request
-const protectUser = (req, res, next) => {
-    const token = req.cookies?.userToken;
-    if (!token) return res.status(401).json({ message: 'Not authorized, please log in' });
-    
-    try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        req.user = decoded; // Contains the user ID
-        next();
-    } catch (error) {
-        res.status(401).json({ message: 'Session expired, please log in again' });
-    }
-};
-
-// Fetch current user's data
 const getProfile = async (req, res) => {
     try {
-        // Find user by the ID embedded in their secure cookie, exclude the password
         const user = await User.findById(req.user.id).select('-password');
         if (!user) return res.status(404).json({ message: 'User not found' });
         res.status(200).json(user);
@@ -92,16 +66,21 @@ const getProfile = async (req, res) => {
     }
 };
 
-// Update profile text and image
 const updateProfile = async (req, res) => {
     try {
         const { username, description } = req.body;
         const updateData = {};
 
-        if (username) updateData.username = username;
+        if (username) {
+            // Check for Username Collisions before saving
+            const existingUser = await User.findOne({ username });
+            if (existingUser && existingUser._id.toString() !== req.user.id) {
+                return res.status(400).json({ message: 'Username is already taken. Please choose another.' });
+            }
+            updateData.username = username;
+        }
         if (description !== undefined) updateData.description = description;
         
-        // If Multer processed a file, req.file.path contains the live Cloudinary URL
         if (req.file) {
             updateData.profileImage = req.file.path;
         }
@@ -113,4 +92,28 @@ const updateProfile = async (req, res) => {
     }
 };
 
-module.exports = { registerUser, loginUser, logoutUser, verifyUser, protectUser, getProfile, updateProfile };
+const listCustomers = async (req, res, next) => {
+    try {
+        const page = Math.max(1, Math.min(100000, parseInt(req.query.page, 10) || 1));
+        const customers = await User.find({ role: { $ne: 'admin' } })
+            .select('username createdAt').sort({ _id: -1 }).skip((page - 1) * 25).limit(26).lean();
+        res.set('X-Has-More', String(customers.length > 25)).json(customers.slice(0, 25));
+    } catch (error) {
+        next(error);
+    }
+};
+
+const deleteCustomer = async (req, res, next) => {
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) {
+        return res.status(400).json({ message: 'Invalid customer ID' });
+    }
+    try {
+        const customer = await User.findOneAndDelete({ _id: req.params.id, role: { $ne: 'admin' } });
+        if (!customer) return res.status(404).json({ message: 'Customer not found' });
+        res.sendStatus(204);
+    } catch (error) {
+        next(error);
+    }
+};
+
+module.exports = { registerUser, loginUser, logoutUser, verifyUser, getProfile, updateProfile, listCustomers, deleteCustomer };

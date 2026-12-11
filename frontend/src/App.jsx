@@ -1,20 +1,21 @@
-import { useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import axios from 'axios';
 import { API_URL } from './config';
+import './commerce.css';
 
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 
 // Import your pages
 import ProductCatalog from './components/UserPanel/ProductCatalog';
-import AdminDashboard from './components/AdminPanel/AdminDashboard';
 import AdminLogin from './components/AdminPanel/AdminLogin';
 import UserLogin from './components/UserPanel/UserLogin';
 import UserRegister from './components/UserPanel/UserRegister';
 import MyOrders from './components/UserPanel/MyOrders'; // ADDED: Import MyOrders
 
 axios.defaults.withCredentials = true;
+const AdminDashboard = lazy(() => import('./components/AdminPanel/AdminDashboard'));
 
 const ProtectedAdminRoute = () => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -37,7 +38,9 @@ const ProtectedAdminRoute = () => {
   if (isLoading) return <p style={{ textAlign: 'center', marginTop: '50px' }}>Verifying secure connection...</p>;
 
   return isAuthenticated ? (
-    <AdminDashboard onLogout={() => setIsAuthenticated(false)} />
+    <Suspense fallback={<p role="status">Loading dashboard…</p>}>
+      <AdminDashboard onLogout={() => setIsAuthenticated(false)} />
+    </Suspense>
   ) : (
     <AdminLogin onLoginSuccess={() => setIsAuthenticated(true)} />
   );

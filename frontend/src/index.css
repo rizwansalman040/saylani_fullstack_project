@@ -1392,3 +1392,49 @@ button {
     .shop-tools select { max-width: 120px; padding: 0 8px; }
     .product-image-wrap { height: 155px; }
 }
+/* =========================================
+   ADMIN DASHBOARD & NEW UI ELEMENTS
+========================================= */
+
+/* Hide scrollbar for the tab navigation but keep it scrollable */
+.admin-tabs {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE/Edge */
+}
+.admin-tabs::-webkit-scrollbar {
+  display: none; /* Chrome/Safari */
+}
+
+/* Style the file input button to match the NOVA theme */
+input[type="file"]::file-selector-button {
+  background-color: var(--dark);
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-weight: 700;
+  cursor: pointer;
+  margin-right: 15px;
+  transition: opacity 0.2s ease;
+}
+
+input[type="file"]::file-selector-button:hover {
+  opacity: 0.85;
+}
+
+/* Admin Table Row Hover Effect */
+tbody tr:hover {
+  background-color: #f9f9f8;
+}
+
+/* Category Dropdown Styling */
+select {
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-image: url('data:image/svg+xml;utf8,<svg fill="black" height="24" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg"><path d="M7 10l5 5 5-5z"/><path d="M0 0h24v24H0z" fill="none"/></svg>');
+  background-repeat: no-repeat;
+  background-position-x: 98%;
+  background-position-y: 50%;
+}

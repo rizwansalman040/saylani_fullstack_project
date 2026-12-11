@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 const MyOrders = () => {
   const [orders, setOrders] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     const fetchOrders = async () => {
@@ -13,7 +14,7 @@ const MyOrders = () => {
         const res = await axios.get(`${API_URL}/api/orders/myorders`, { withCredentials: true });
         setOrders(res.data);
       } catch (error) {
-        console.error('Failed to fetch orders', error);
+        setError(error.response?.status === 401 ? 'login' : 'load');
       } finally {
         setIsLoading(false);
       }
@@ -42,6 +43,8 @@ const MyOrders = () => {
 
       {isLoading ? (
         <p>Loading orders...</p>
+      ) : error ? (
+        <p role="alert">{error === 'login' ? <Link to="/login">Log in to see your orders</Link> : 'Could not load your orders. Refresh to try again.'}</p>
       ) : orders.length === 0 ? (
         <div className="empty-state">
           <span>📦</span>
@@ -63,6 +66,7 @@ const MyOrders = () => {
                 </span>
               </div>
               
+              {order.paymentMethod === 'cash_on_delivery' && <p>Payment method · Cash on delivery</p>}
               <div style={{ marginBottom: '15px' }}>
                 {order.orderItems.map((item, index) => (
                   <div key={index} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '8px' }}>

@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { protectAdmin } = require('../middleware/authMiddleware');
 const { 
     createProduct, 
     getProducts, 
@@ -10,11 +11,11 @@ const {
 // Route for /api/products
 router.route('/')
     .get(getProducts)     // User & Admin: Read all products
-    .post(createProduct); // Admin: Create a product
+    .post(protectAdmin, createProduct); // Admin: Create a product
 
 // Route for /api/products/:id (targeting a specific product by its ID)
 router.route('/:id')
-    .put(updateProduct)    // Admin: Update a product
-    .delete(deleteProduct); // Admin: Delete a product
+    .put(protectAdmin, updateProduct)
+    .delete(protectAdmin, deleteProduct);
 
 module.exports = router;

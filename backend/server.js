@@ -7,6 +7,7 @@ const connectDB = require('./db');
 const productRoutes = require('./routes/productRoutes');
 const authRoutes = require('./routes/authRoutes');
 const userRoutes = require('./routes/userRoutes'); 
+const categoryRoutes = require('./routes/categoryRoutes');
 const orderRoutes = require('./routes/orderRoutes'); // ADDED: Import order routes
 const { seedAdmin } = require('./controllers/authController');
 const app = express();
@@ -29,13 +30,15 @@ app.use(cors({
         if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
         return callback(new Error('Not allowed by CORS: ' + origin));
     },
-    credentials: true
+    credentials: true,
+    exposedHeaders: ['X-Has-More']
 }));
 
 app.use('/api/products', productRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes); // ADDED: Activate the /api/users endpoints
 app.use('/api/orders', orderRoutes); // ADDED: Activate the /api/orders endpoints
+app.use('/api/categories', categoryRoutes); // ADDED: Activate the /api/categories endpoints
 
 app.get('/', (req, res) => {
     res.send('Saylani Fullstack API is live and running!');
